@@ -1,0 +1,637 @@
+---
+title: "Interactive Shopping Storefront"
+page-layout: full
+format: 
+  html:
+    toc: false
+    echo: false
+    keep-md: false
+    embed-resources: true
+    css: styles.css
+jupyter: python3
+---
+
+```{=html}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // Product Catalog Database
+  const products = [
+    {
+      id: "1",
+      name: "Wireless Headphones",
+      price: 99.00,
+      icon: "🎧",
+      desc: "Experience true high-fidelity audio with active noise cancelling, plush over-ear memory foam cups, and an exceptional 40-hour battery life. Perfect for focus, study, or commuting.",
+      colors: "Black:#1a1a1a,White:#f3f4f6,Indigo:#6366f1"
+    },
+    {
+      id: "2",
+      name: "Smart Watch",
+      price: 199.00,
+      icon: "⌚",
+      desc: "Track your health metrics and stay connected. Features a vibrant AMOLED display, heart rate tracking, blood oxygen monitoring, and up to 7 days of battery life.",
+      colors: "Charcoal:#374151,Silver:#e5e7eb,RoseGold:#fda4af"
+    },
+    {
+      id: "3",
+      name: "Leather Wallet",
+      price: 49.00,
+      icon: "👛",
+      desc: "Handcrafted from premium full-grain leather. Minimalist design holding up to 8 cards and folded bills with RFID blocking security. Slim enough for front pockets.",
+      colors: "Brown:#78350f,Black:#111827,Tan:#b45309"
+    },
+    {
+      id: "4",
+      name: "Designer Backpack",
+      price: 79.00,
+      icon: "🎒",
+      desc: "Voted #1 everyday carry backpack. Featuring sleek waterproof coatings, 15-inch laptop sleeves, hidden anti-theft compartments, and ergonomic back cushioning.",
+      colors: "Midnight:#0f172a,Grey:#64748b"
+    },
+    {
+      id: "5",
+      name: "Sunglasses",
+      price: 29.00,
+      icon: "🕶️",
+      desc: "Sleek polarized protection blocks 100% of UVA and UVB rays. Double reinforced metal bridges and shatterproof carbon frames for active lifestyles.",
+      colors: "Black:#000000,Gold:#d97706"
+    },
+    {
+      id: "6",
+      name: "Hardcover Notebook",
+      price: 15.00,
+      icon: "📓",
+      desc: "A5 hardcover journal with 160 pages of thick, ink-proof dotted paper. Perfect for bullet journaling, sketching, and note-taking. Lay-flat design.",
+      colors: "Navy:#1e3a8a,Forest:#064e3b"
+    }
+  ];
+
+  // Cart state loaded from localStorage
+  let cart = [];
+  try {
+    cart = JSON.parse(localStorage.getItem("cart")) || [];
+  } catch (e) {
+    cart = [];
+  }
+
+  // DOM Elements
+  const cartBtn = document.getElementById("cart-btn");
+  const closeCartBtn = document.getElementById("close-cart");
+  const cartSidebar = document.getElementById("cart-sidebar");
+  const cartCount = document.getElementById("cart-count");
+  const cartItemsContainer = document.getElementById("cart-items");
+  const cartTotal = document.getElementById("cart-total");
+
+  const settingsBtn = document.getElementById("settings-btn");
+  const closeSettingsBtn = document.getElementById("close-settings");
+  const settingsModal = document.getElementById("settings-modal");
+  const themeSelect = document.getElementById("theme-select");
+  const container = document.getElementById("shopping-container");
+
+  // SPA View Elements
+  const catalogView = document.getElementById("catalog-view");
+  const detailView = document.getElementById("detail-view");
+  const backToShopBtn = document.getElementById("back-to-shop-btn");
+  const logoBtn = document.getElementById("logo-btn");
+
+  const detailImage = document.getElementById("detail-image");
+  const detailTitle = document.getElementById("detail-title");
+  const detailPrice = document.getElementById("detail-price");
+  const detailDesc = document.getElementById("detail-desc");
+  const detailColors = document.getElementById("detail-colors");
+  
+  const detailAddBtn = document.getElementById("detail-add-to-cart");
+  const detailBuyBtn = document.getElementById("detail-buy-now");
+
+  const backToTopBtn = document.getElementById("back-to-top-btn");
+
+  let selectedColor = "";
+  let selectedSize = "Standard";
+
+  // Toggle Cart Sidebar
+  if (cartBtn && cartSidebar) {
+    cartBtn.addEventListener("click", () => {
+      cartSidebar.classList.add("open");
+    });
+  }
+
+  if (closeCartBtn && cartSidebar) {
+    closeCartBtn.addEventListener("click", () => {
+      cartSidebar.classList.remove("open");
+    });
+  }
+
+  // Toggle Settings Modal
+  if (settingsBtn && settingsModal) {
+    settingsBtn.addEventListener("click", () => {
+      settingsModal.classList.add("open");
+    });
+  }
+
+  if (closeSettingsBtn && settingsModal) {
+    closeSettingsBtn.addEventListener("click", () => {
+      settingsModal.classList.remove("open");
+    });
+  }
+
+  // Close modal when clicking outside content
+  window.addEventListener("click", (e) => {
+    if (e.target === settingsModal) {
+      settingsModal.classList.remove("open");
+    }
+  });
+
+  // Theme Settings
+  if (themeSelect && container) {
+    const savedTheme = localStorage.getItem("theme") || "light";
+    themeSelect.value = savedTheme;
+    if (savedTheme === "dark") {
+      container.classList.add("dark-theme");
+    } else {
+      container.classList.remove("dark-theme");
+    }
+
+    themeSelect.addEventListener("change", (e) => {
+      const selected = e.target.value;
+      localStorage.setItem("theme", selected);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: selected }));
+      if (selected === "dark") {
+        container.classList.add("dark-theme");
+      } else {
+        container.classList.remove("dark-theme");
+      }
+    });
+  }
+
+  // Sync Theme Across Tabs
+  window.addEventListener("storage", (e) => {
+    if (e.key === "theme" && container && themeSelect) {
+      themeSelect.value = e.newValue;
+      if (e.newValue === "dark") {
+        container.classList.add("dark-theme");
+      } else {
+        container.classList.remove("dark-theme");
+      }
+    }
+  });
+
+  // --- SINGLE PAGE VIEW TRANSITIONS & POPULATION ---
+
+  // Helper to go back to catalog view
+  function showCatalog() {
+    if (detailView && catalogView) {
+      detailView.classList.add("hidden");
+      catalogView.classList.remove("hidden");
+      catalogView.classList.add("fade-in");
+      setTimeout(() => catalogView.classList.remove("fade-in"), 300);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  // Handle clicking product card, grid item, or deal highlight to open details view
+  document.addEventListener("click", (e) => {
+    const card = e.target.closest(".grid-item, .deal-highlight");
+    const addToCartBtn = e.target.closest(".add-to-cart-btn");
+    
+    // Open detail view if card is clicked, unless the "Add to Cart" button is clicked
+    if (card && !addToCartBtn) {
+      const id = card.getAttribute("data-id");
+      const p = products.find(prod => prod.id === id);
+      if (p) {
+        // Set fields
+        if (detailImage) detailImage.textContent = p.icon;
+        if (detailTitle) detailTitle.textContent = p.name;
+        if (detailPrice) detailPrice.textContent = `$${p.price.toFixed(2)}`;
+        if (detailDesc) detailDesc.textContent = p.desc;
+
+        // Set dataset attributes for buttons
+        if (detailAddBtn) {
+          detailAddBtn.setAttribute("data-id", p.id);
+          detailAddBtn.setAttribute("data-name", p.name);
+          detailAddBtn.setAttribute("data-price", p.price);
+        }
+        if (detailBuyBtn) {
+          detailBuyBtn.setAttribute("data-id", p.id);
+          detailBuyBtn.setAttribute("data-name", p.name);
+          detailBuyBtn.setAttribute("data-price", p.price);
+        }
+
+        // Render colors dynamically
+        if (detailColors && p.colors) {
+          detailColors.innerHTML = "";
+          const colors = p.colors.split(",");
+          selectedColor = "";
+          
+          colors.forEach((col, idx) => {
+            const [cName, cHex] = col.split(":");
+            const dot = document.createElement("div");
+            dot.className = "color-dot" + (idx === 0 ? " selected" : "");
+            dot.style.backgroundColor = cHex;
+            dot.setAttribute("data-color", cName);
+            if (idx === 0) selectedColor = cName;
+
+            dot.addEventListener("click", () => {
+              document.querySelectorAll(".color-dot").forEach(d => d.classList.remove("selected"));
+              dot.classList.add("selected");
+              selectedColor = cName;
+            });
+
+            detailColors.appendChild(dot);
+          });
+        }
+
+        // Reset size option
+        selectedSize = "Standard";
+        document.querySelectorAll(".size-btn").forEach(btn => {
+          if (btn.getAttribute("data-size") === "Standard") {
+            btn.classList.add("selected");
+          } else {
+            btn.classList.remove("selected");
+          }
+        });
+
+        // Switch views with smooth fade-in
+        if (catalogView && detailView) {
+          catalogView.classList.add("hidden");
+          detailView.classList.remove("hidden");
+          detailView.classList.add("fade-in");
+          
+          setTimeout(() => detailView.classList.remove("fade-in"), 300);
+          window.scrollTo({ top: 0 });
+        }
+      }
+    }
+  });
+
+  // Handle back to shop button click
+  if (backToShopBtn) {
+    backToShopBtn.addEventListener("click", showCatalog);
+  }
+
+  // Clicking logo goes back to catalog home
+  if (logoBtn) {
+    logoBtn.addEventListener("click", showCatalog);
+  }
+
+  // Back to top button click
+  if (backToTopBtn) {
+    backToTopBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  // Size Button Selection
+  const sizeBtns = document.querySelectorAll(".size-btn");
+  sizeBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      sizeBtns.forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      selectedSize = btn.getAttribute("data-size");
+    });
+  });
+
+  // --- CART CONTROLLER ACTIONS ---
+
+  // Add to Cart Logic (Catalog Page Card/Deal Buttons)
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".add-to-cart-btn");
+    if (btn && btn.id !== "detail-add-to-cart") {
+      const card = btn.closest(".product-card, .deal-highlight");
+      if (card) {
+        const id = card.getAttribute("data-id");
+        const p = products.find(prod => prod.id === id);
+        if (p) {
+          addToCart(p.id, p.name, p.price);
+        }
+      }
+    }
+  });
+
+  // Remove from Cart Logic
+  document.addEventListener("click", (e) => {
+    const removeBtn = e.target.closest(".remove-item-btn");
+    if (removeBtn) {
+      const index = parseInt(removeBtn.getAttribute("data-index"));
+      cart.splice(index, 1);
+      updateCartUI(true);
+    }
+  });
+
+  // Sync Cart Across Tabs
+  window.addEventListener("storage", (e) => {
+    if (e.key === "cart") {
+      try {
+        cart = JSON.parse(e.newValue) || [];
+      } catch (err) {
+        cart = [];
+      }
+      updateCartUI(false);
+    }
+  });
+
+  function addToCart(id, name, price) {
+    cart.push({ id, name, price });
+    updateCartUI(true);
+  }
+
+  function updateCartUI(save = true) {
+    if (save) {
+      localStorage.setItem("cart", JSON.stringify(cart));
+    }
+
+    if (cartCount) cartCount.textContent = cart.length;
+
+    if (cartItemsContainer) {
+      if (cart.length === 0) {
+        cartItemsContainer.innerHTML = '<p class="empty-message">Your cart is empty.</p>';
+        if (cartTotal) cartTotal.textContent = "0.00";
+      } else {
+        cartItemsContainer.innerHTML = cart.map((item, index) => `
+          <div class="cart-item">
+            <div class="cart-item-details">
+              <span>${item.name}</span>
+              <span class="remove-item-btn" data-index="${index}">Remove</span>
+            </div>
+            <strong>$${item.price.toFixed(2)}</strong>
+          </div>
+        `).join("");
+        
+        const total = cart.reduce((sum, item) => sum + item.price, 0);
+        if (cartTotal) cartTotal.textContent = total.toFixed(2);
+      }
+    }
+  }
+
+  // Product Detail Page "Add to Cart"
+  if (detailAddBtn) {
+    detailAddBtn.addEventListener("click", () => {
+      const id = detailAddBtn.getAttribute("data-id");
+      const name = detailAddBtn.getAttribute("data-name");
+      const basePrice = parseFloat(detailAddBtn.getAttribute("data-price"));
+      
+      let price = basePrice;
+      if (selectedSize === "Pro") {
+        price += 30; // Pro upgrade price bump
+      }
+      
+      const itemName = `${name} (${selectedColor || 'Default'}, ${selectedSize || 'Standard'})`;
+      cart.push({ id, name: itemName, price });
+      updateCartUI(true);
+      
+      if (cartSidebar) cartSidebar.classList.add("open");
+    });
+  }
+
+  // Product Detail Page "Buy Now"
+  if (detailBuyBtn) {
+    detailBuyBtn.addEventListener("click", () => {
+      const id = detailBuyBtn.getAttribute("data-id");
+      const name = detailBuyBtn.getAttribute("data-name");
+      const basePrice = parseFloat(detailBuyBtn.getAttribute("data-price"));
+      
+      let price = basePrice;
+      if (selectedSize === "Pro") {
+        price += 30;
+      }
+      
+      const itemName = `${name} (${selectedColor || 'Default'}, ${selectedSize || 'Standard'})`;
+      cart.push({ id, name: itemName, price });
+      updateCartUI(true);
+      
+      alert(`🎉 Thank you! Proceeding to checkout for ${itemName} ($${price.toFixed(2)}).`);
+    });
+  }
+
+  // Checkout Button Functionality
+  const checkoutBtn = document.querySelector(".checkout-btn");
+  if (checkoutBtn) {
+    checkoutBtn.addEventListener("click", () => {
+      if (cart.length === 0) {
+        alert("🛒 Your cart is empty! Add some items before checking out.");
+        return;
+      }
+      
+      cart = [];
+      updateCartUI(true);
+      
+      if (cartSidebar) cartSidebar.classList.remove("open");
+      
+      alert("🎉 Checkout Complete!\nYour order has been placed successfully. Thank you for shopping at SparkleShop!");
+    });
+  }
+
+  // Draw initial UI on page load
+  updateCartUI(false);
+});
+</script>
+```
+
+::: {#shopping-container}
+
+<!-- Navigation Header -->
+::: {.shop-header}
+[✨ Sparkle<span>Shop</span>]{.logo #logo-btn}
+
+::: {.search-container}
+<input type="text" class="search-input" placeholder="Search SparkleShop...">
+:::
+
+::: {.nav-actions}
+::: {#settings-btn .nav-item}
+[Hello, Guest]{.nav-item-sub}
+[⚙️ Store Settings]{.nav-item-main}
+:::
+
+::: {#cart-btn .cart-nav-btn}
+[🛒]{.cart-icon}
+[Cart]{.nav-item-main}
+[0]{#cart-count .cart-count-badge}
+:::
+:::
+:::
+
+<!-- Hero Banner -->
+::: {.hero-banner}
+## Welcome to SparkleShop
+Discover premium gadgets and handcrafted gear with lightning-fast checkout.
+:::
+
+<!-- Core Body Content -->
+::: {.shop-body-content}
+
+<!-- CATALOG VIEW -->
+::: {#catalog-view}
+```{python}
+#| echo: false
+#| output: asis
+products = {
+    1: {"name": "Headphones", "price": 99.00, "icon": "🎧"},
+    2: {"name": "Watch", "price": 199.00, "icon": "⌚"},
+    3: {"name": "Wallet", "price": 49.00, "icon": "👛"},
+    4: {"name": "Backpack", "price": 79.00, "icon": "🎒"},
+    5: {"name": "Sunglasses", "price": 29.00, "icon": "🕶️"},
+    6: {"name": "Notebook", "price": 15.00, "icon": "📓"}
+}
+
+print("""
+::: {.amazon-homepage-grid}
+
+::: {.amazon-card}
+## Shop Top Categories
+::: {.amazon-card-grid}
+""")
+
+for pid in [1, 2, 4, 5]:
+    p = products[pid]
+    print(f"""
+::: {{.grid-item data-id="{pid}"}}
+::: {{.item-icon}}
+{p['icon']}
+:::
+::: {{.item-label}}
+{p['name']}
+:::
+:::
+""")
+
+print("""
+:::
+[See more categories]{.see-more-link}
+:::
+
+::: {.amazon-card}
+## Deal of the Day
+::: {.deal-highlight data-id="1"}
+::: {{.deal-image}}
+🎧
+:::
+### Wireless Headphones
+::: {.rating}
+★★★★☆ 4.8 (85)
+:::
+[$99.00]{.price}
+
+[Add to Cart]{.add-to-cart-btn}
+:::
+:::
+
+::: {.amazon-card}
+## Top Picks for You
+::: {.amazon-card-grid}
+""")
+
+for pid in [2, 3, 4, 6]:
+    p = products[pid]
+    print(f"""
+::: {{.grid-item data-id="{pid}"}}
+::: {{.item-icon}}
+{p['icon']}
+:::
+::: {{.item-label}}
+{p['name']}
+:::
+:::
+""")
+
+print("""
+:::
+[See all recommendations]{.see-more-link}
+:::
+
+:::
+""")
+```
+:::
+
+<!-- DYNAMIC DETAIL VIEW -->
+::: {#detail-view .hidden .detail-view-container}
+[← Back to results]{#back-to-shop-btn .back-to-shop}
+
+::: {.product-detail-layout}
+::: {#detail-image .product-detail-image}
+<!-- Populated dynamically -->
+:::
+
+::: {.product-detail-info}
+# [Product Name]{#detail-title}
+
+::: {.rating-block}
+[★★★★☆ 4.8]{style="color: #e47911; font-weight: 700;"} | [112 ratings]{style="color: #007185;"}
+:::
+
+[Price]{#detail-price .price}
+
+[In Stock & Ready to Ship]{.stock-status}
+
+::: {#detail-desc .product-desc}
+<!-- Populated dynamically -->
+:::
+
+::: {.selector-label}
+Color Option:
+:::
+::: {#detail-colors .color-options}
+<!-- Populated dynamically -->
+:::
+
+::: {.selector-label}
+Size Option:
+:::
+::: {.size-options}
+[Standard]{.size-btn .selected data-size="Standard"}
+[Pro (+ $30.00)]{.size-btn data-size="Pro"}
+:::
+
+::: {.purchase-actions}
+[Add to Cart]{#detail-add-to-cart .add-to-cart-btn}
+[Buy Now]{#detail-buy-now .buy-now-btn}
+:::
+:::
+:::
+:::
+
+:::
+
+<!-- Cart Sidebar (hidden by default) -->
+::: {#cart-sidebar .sidebar}
+::: {.sidebar-header}
+## Your Cart
+[×]{#close-cart .close-btn}
+:::
+
+::: {#cart-items}
+Your cart is empty.
+:::
+
+::: {.sidebar-footer}
+::: {.total-price}
+Total: $[0.00]{#cart-total}
+:::
+[Proceed to Checkout]{.checkout-btn}
+:::
+:::
+
+<!-- Settings Modal (hidden by default) -->
+::: {#settings-modal .modal}
+::: {.modal-content}
+[×]{#close-settings .close-btn}
+## Store Settings
+
+Theme Preferences:
+<select id="theme-select">
+  <option value="light">Light Mode</option>
+  <option value="dark">Dark Mode</option>
+</select>
+:::
+:::
+
+<!-- Footer -->
+::: {#back-to-top-btn .back-to-top}
+Back to top
+:::
+
+::: {.footer-bottom}
+© 2026 SparkleShop, Inc. Simulated developer storefront built with Quarto & Python.
+:::
+
+:::
